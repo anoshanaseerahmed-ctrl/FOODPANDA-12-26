@@ -10,12 +10,16 @@ export function OrdersHistoryPage() {
 
   useEffect(() => {
     let mounted = true;
-    fetchOrders().then((data) => {
-      if (mounted) {
-        setOrders(data);
-        setLoading(false);
-      }
-    });
+    fetchOrders()
+      .then((data) => {
+        if (mounted) setOrders(data);
+      })
+      .catch(() => {
+        if (mounted) setOrders([]);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
     return () => {
       mounted = false;
     };

@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
+import { AuthProvider } from './context/AuthContext.jsx';
 import { CartProvider, useCart } from './context/CartContext.jsx';
 import { Navbar } from './components/Navbar.jsx';
 import { CartDrawer } from './components/CartDrawer.jsx';
@@ -50,9 +51,11 @@ function AppShell() {
 export default function App() {
   return (
     <BrowserRouter>
-      <CartProvider>
-        <AppShell />
-      </CartProvider>
+      <AuthProvider>
+        <CartProvider>
+          <AppShell />
+        </CartProvider>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

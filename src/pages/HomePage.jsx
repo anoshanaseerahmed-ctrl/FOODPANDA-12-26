@@ -27,14 +27,22 @@ export function HomePage() {
     let mounted = true;
     async function load() {
       setLoading(true);
-      const [restData, itemData] = await Promise.all([
-        fetchRestaurants(),
-        fetchMenuItems(),
-      ]);
-      if (mounted) {
-        setRestaurants(restData);
-        setMenuItems(itemData);
-        setLoading(false);
+      try {
+        const [restData, itemData] = await Promise.all([
+          fetchRestaurants(),
+          fetchMenuItems(),
+        ]);
+        if (mounted) {
+          setRestaurants(restData);
+          setMenuItems(itemData);
+        }
+      } catch {
+        if (mounted) {
+          setRestaurants([]);
+          setMenuItems([]);
+        }
+      } finally {
+        if (mounted) setLoading(false);
       }
     }
     load();
@@ -317,17 +325,27 @@ export function HomePage() {
             <p className="mt-2 text-sm text-stone-600">
               Try clearing your search or switching back to &ldquo;All Areas&rdquo;.
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedArea('All Areas');
-                setActiveCategory('All');
-                setSearchQuery('');
-              }}
-              className="mt-5 rounded-full bg-[#E11D48] px-6 py-2.5 text-sm font-bold text-white shadow-pop hover:bg-rose-700"
-            >
-              Show All Restaurants
-            </button>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedArea('All Areas');
+                  setActiveCategory('All');
+                  setSearchQuery('');
+                }}
+                className="rounded-full bg-[#E11D48] px-6 py-2.5 text-sm font-bold text-white shadow-pop hover:bg-rose-700"
+              >
+                Show All Restaurants
+              </button>
+              {restaurants.length === 0 && (
+                <Link
+                  to="/admin"
+                  className="rounded-full border border-amber-200 bg-[#FFFBEB] px-6 py-2.5 text-sm font-bold text-[#1C1917] hover:border-[#059669]"
+                >
+                  Open Admin to Seed Catalog
+                </Link>
+              )}
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

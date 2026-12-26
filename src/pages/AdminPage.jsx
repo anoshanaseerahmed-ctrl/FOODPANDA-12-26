@@ -1,25 +1,30 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertCircle,
   CheckCircle2,
   ClipboardList,
+  Clock,
   CupSoda,
+  Database,
   Edit3,
   ExternalLink,
   LayoutDashboard,
+  LogOut,
   Plus,
   RotateCcw,
   Store,
   Trash2,
   TrendingUp,
   UtensilsCrossed,
-  Clock,
 } from 'lucide-react';
 import {
   DELIVERY_LOCATIONS,
   FOOD_CATEGORIES,
   ORDER_STATUSES,
 } from '../constants/catalog.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { AdminAuthCard } from '../components/AdminAuthCard.jsx';
 import {
   deleteMenuItem,
   deleteRestaurant,
@@ -30,6 +35,7 @@ import {
   resetDemoData,
   saveMenuItem,
   saveRestaurant,
+  seedSupabaseCatalog,
   updateOrderStatus,
 } from '../services/dataService.js';
 import { formatPKR } from '../utils/pricing.js';
@@ -61,12 +67,16 @@ const EMPTY_ITEM = {
 };
 
 export function AdminPage() {
+  const { user, profile, isAdmin, authLoading, isSupabaseConfigured, signOut } =
+    useAuth();
+
   const [activeTab, setActiveTab] = useState('overview');
   const [restaurants, setRestaurants] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusNotice, setStatusNotice] = useState('');
+  const [errorBanner, setErrorBanner] = useState('');
 
   // Restaurant form state
   const [restForm, setRestForm] = useState(EMPTY_RESTAURANT);
@@ -79,24 +89,35 @@ export function AdminPage() {
 
   async function loadAll() {
     setLoading(true);
-    const [rests, items, ords] = await Promise.all([
-      fetchRestaurants(),
-      fetchMenuItems(),
-      fetchOrders(),
-    ]);
-    setRestaurants(rests);
-    setMenuItems(items);
-    setOrders(ords);
-    setLoading(false);
+    setErrorBanner('');
+    try {
+      const [rests, items, ords] = await Promise.all([
+        fetchRestaurants(),
+        fetchMenuItems(),
+        fetchOrders(),
+      ]);
+      setRestaurants(rests);
+      setMenuItems(items);
+      setOrders(ords);
+    } catch (err) {
+      setErrorBanner(
+        err?.message ||
+          'Failed to load data from Supabase. Verify your tables and RLS policies in supabase/schema.sql.'
+      );
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
-    loadAll();
-  }, []);
+    if (user && isAdmin) {
+      loadAll();
+    }
+  }, [user, isAdmin]);
 
   function flashNotice(msg) {
     setStatusNotice(msg);
-    setTimeout(() => setStatusNotice(''), 2500);
+    setTimeout(() => setStatusNotice(''), 2800);
   }
 
   const metrics = useMemo(() => {
@@ -127,28 +148,56 @@ export function AdminPage() {
     return menuItems.filter((i) => i.restaurant_id === filterRestaurantId);
   }, [menuItems, filterRestaurantId]);
 
+  if (authLoading) {
+    return (
+      <main className="mx-auto max-w-md px-4 py-16">
+        <div className="h-80 animate-pulse rounded-3xl border border-amber-200 bg-white" />
+      </main>
+    );
+  }
+
+  // Strictly require authentication + admin role before rendering Dashboard
+  if (!user || !isAdmin) {
+    return <AdminAuthCard />;
+  }
+
   // Restaurant CRUD Handlers
   async function handleSaveRestaurant(e) {
     e.preventDefault();
     if (!restForm.name.trim() || !restForm.cuisine_summary.trim()) return;
-    await saveRestaurant(restForm);
-    setShowRestForm(false);
-    setRestForm(EMPTY_RESTAURANT);
-    await loadAll();
-    flashNotice(restForm.id ? 'Restaurant updated!' : 'New restaurant added!');
+    setErrorBanner('');
+    try {
+      await saveRestaurant(restForm);
+      setShowRestForm(false);
+      setRestForm(EMPTY_RESTAURANT);
+      await loadAll();
+      flashNotice(restForm.id ? 'Restaurant updated!' : 'New restaurant added!');
+    } catch (err) {
+      setErrorBanner(err?.message || 'Could not save restaurant.');
+    }
   }
 
   async function handleToggleRestaurantOpen(rest) {
-    await saveRestaurant({ ...rest, is_open: !rest.is_open });
-    await loadAll();
-    flashNotice(`${rest.name} marked ${!rest.is_open ? 'Open' : 'Closed'}`);
+    setErrorBanner('');
+    try {
+      await saveRestaurant({ ...rest, is_open: !rest.is_open });
+      await loadAll();
+      flashNotice(`${rest.name} marked ${!rest.is_open ? 'Open' : 'Closed'}`);
+    } catch (err) {
+      setErrorBanner(err?.message || 'Could not update restaurant status.');
+    }
   }
 
   async function handleDeleteRestaurant(id, name) {
     if (!window.confirm(`Delete "${name}" and all of its menu items?`)) return;
-    await deleteRestaurant(id);
-    await loadAll();
-    flashNotice(`Deleted ${name}`);
+    setErrorBanner('');
+    try {
+      await deleteRestaurant(id);
+      await loadAll();
+      flashNotice(`Deleted ${name}`);
+    } catch (err) {
+      setErrorBanner(err?.message || 'Could not delete restaurant.');
+    }
   }
 
   // Menu Item CRUD Handlers
@@ -163,34 +212,59 @@ export function AdminPage() {
   async function handleSaveMenuItem(e) {
     e.preventDefault();
     if (!itemForm.name.trim() || !itemForm.restaurant_id) return;
-    await saveMenuItem(itemForm);
-    setShowItemForm(false);
-    setItemForm(EMPTY_ITEM);
-    await loadAll();
-    flashNotice(itemForm.id ? 'Menu item updated!' : 'New menu item added!');
+    setErrorBanner('');
+    try {
+      await saveMenuItem(itemForm);
+      setShowItemForm(false);
+      setItemForm(EMPTY_ITEM);
+      await loadAll();
+      flashNotice(itemForm.id ? 'Menu item updated!' : 'New menu item added!');
+    } catch (err) {
+      setErrorBanner(err?.message || 'Could not save menu item.');
+    }
   }
 
   async function handleDeleteMenuItem(id, name) {
     if (!window.confirm(`Remove "${name}" from menu?`)) return;
-    await deleteMenuItem(id);
-    await loadAll();
-    flashNotice(`Removed ${name}`);
+    setErrorBanner('');
+    try {
+      await deleteMenuItem(id);
+      await loadAll();
+      flashNotice(`Removed ${name}`);
+    } catch (err) {
+      setErrorBanner(err?.message || 'Could not delete menu item.');
+    }
   }
 
   // Order Status Handler
   async function handleOrderStatusChange(orderId, nextStatus) {
-    await updateOrderStatus(orderId, nextStatus);
-    await loadAll();
-    flashNotice(`Order status updated to "${nextStatus}"`);
+    setErrorBanner('');
+    try {
+      await updateOrderStatus(orderId, nextStatus);
+      await loadAll();
+      flashNotice(`Order status updated to "${nextStatus}"`);
+    } catch (err) {
+      setErrorBanner(err?.message || 'Could not update order status.');
+    }
   }
 
-  async function handleResetDemo() {
-    if (!window.confirm('Reset demo restaurants, menus, and orders to initial seed data?')) {
-      return;
+  async function handleSeedCatalog() {
+    setErrorBanner('');
+    try {
+      if (isSupabaseConfigured) {
+        const res = await seedSupabaseCatalog();
+        await loadAll();
+        flashNotice(
+          `Seeded ${res.restaurantsCount} restaurants & ${res.itemsCount} menu items to Supabase!`
+        );
+      } else {
+        resetDemoData();
+        await loadAll();
+        flashNotice('Demo seed data restored!');
+      }
+    } catch (err) {
+      setErrorBanner(err?.message || 'Could not seed restaurants to Supabase.');
     }
-    resetDemoData();
-    await loadAll();
-    flashNotice('Demo seed data restored!');
   }
 
   const areaOptions = DELIVERY_LOCATIONS.filter((l) => l !== 'All Areas');
@@ -208,6 +282,9 @@ export function AdminPage() {
             <span className="rounded-full bg-[#059669]/15 px-3 py-1 text-xs font-bold text-[#059669]">
               {getDataModeLabel()}
             </span>
+            <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-[#1C1917]">
+              {profile?.email || user.email}
+            </span>
           </div>
           <h1 className="mt-2 font-display text-2xl sm:text-3xl font-black text-[#1C1917]">
             1Bite Marketplace Management
@@ -224,16 +301,44 @@ export function AdminPage() {
               {statusNotice}
             </span>
           )}
+
+          {isSupabaseConfigured ? (
+            <button
+              type="button"
+              onClick={handleSeedCatalog}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-[#FFFBEB] px-4 py-2 text-xs font-bold text-[#1C1917] hover:border-[#059669]"
+            >
+              <Database className="h-3.5 w-3.5 text-[#059669]" />
+              Seed Sample Catalog
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSeedCatalog}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-[#FFFBEB] px-4 py-2 text-xs font-bold text-[#1C1917] hover:border-[#E11D48]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset Seed Data
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={handleResetDemo}
-            className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-[#FFFBEB] px-4 py-2 text-xs font-bold text-[#1C1917] hover:border-[#E11D48]"
+            onClick={signOut}
+            className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-extrabold text-[#E11D48] hover:bg-rose-100"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset Seed Data
+            <LogOut className="h-3.5 w-3.5" />
+            Sign Out
           </button>
         </div>
       </div>
+
+      {errorBanner && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-[#E11D48]">
+          <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+          <span>{errorBanner}</span>
+        </div>
+      )}
 
       {/* Navigation Tabs */}
       <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
@@ -620,7 +725,8 @@ export function AdminPage() {
             <button
               type="button"
               onClick={openNewItemModal}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#E11D48] px-4 py-2.5 text-xs sm:text-sm font-extrabold text-white shadow-pop hover:bg-rose-700"
+              disabled={restaurants.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#E11D48] px-4 py-2.5 text-xs sm:text-sm font-extrabold text-white shadow-pop hover:bg-rose-700 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               Add Menu Item

@@ -44,6 +44,7 @@ export function CheckoutPage() {
     notes: '',
   });
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const selectableAreas = DELIVERY_LOCATIONS.filter((loc) => loc !== 'All Areas');
@@ -89,6 +90,7 @@ export function CheckoutPage() {
     if (!validateForm()) return;
 
     setSubmitting(true);
+    setSubmitError('');
     try {
       const createdOrder = await createOrder(
         {
@@ -110,6 +112,10 @@ export function CheckoutPage() {
       );
       clearCart();
       navigate(`/order/${createdOrder.id}`);
+    } catch (err) {
+      setSubmitError(
+        err?.message || 'Could not place order right now. Please try again.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -296,6 +302,12 @@ export function CheckoutPage() {
             </div>
             <CheckCircle2 className="h-5 w-5 text-[#059669]" />
           </div>
+
+          {submitError && (
+            <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-[#E11D48]">
+              {submitError}
+            </p>
+          )}
 
           <button
             type="submit"

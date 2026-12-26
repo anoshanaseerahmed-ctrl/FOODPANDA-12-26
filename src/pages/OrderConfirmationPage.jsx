@@ -20,10 +20,15 @@ export function OrderConfirmationPage() {
 
   async function loadOrder(showSpinner = false) {
     if (showSpinner) setRefreshing(true);
-    const data = await fetchOrderById(id);
-    setOrder(data);
-    setLoading(false);
-    setRefreshing(false);
+    try {
+      const data = await fetchOrderById(id);
+      setOrder(data);
+    } catch {
+      setOrder(null);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }
 
   useEffect(() => {

@@ -36,20 +36,22 @@ export function RestaurantPage() {
     let mounted = true;
     async function load() {
       setLoading(true);
-      const allRestaurants = await fetchRestaurants();
-      const match = allRestaurants.find((r) => r.slug === slug || r.id === slug);
-      if (!match) {
-        if (mounted) {
-          setRestaurant(null);
-          setLoading(false);
+      try {
+        const allRestaurants = await fetchRestaurants();
+        const match = allRestaurants.find((r) => r.slug === slug || r.id === slug);
+        if (!match) {
+          if (mounted) setRestaurant(null);
+          return;
         }
-        return;
-      }
-      const items = await fetchMenuItems(match.id);
-      if (mounted) {
-        setRestaurant(match);
-        setMenuItems(items);
-        setLoading(false);
+        const items = await fetchMenuItems(match.id);
+        if (mounted) {
+          setRestaurant(match);
+          setMenuItems(items);
+        }
+      } catch {
+        if (mounted) setRestaurant(null);
+      } finally {
+        if (mounted) setLoading(false);
       }
     }
     load();
